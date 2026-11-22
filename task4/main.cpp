@@ -170,6 +170,32 @@ vector<vector<int>> makeCauchy(int n, int p, mt19937_64& generator,
     return A;
 }
 
+vector<vector<int>> circulantMatrix(const vector<int>& c) {
+    int n = c.size();
+    vector<vector<int>> A(n, vector<int>(n));
+
+    for (int i = 0; i < n; ++i) {
+        for (int j = 0; j < n; ++j) {
+            A[i][j] = c[(j - i + n) % n];
+        }
+    }
+
+    return A;
+}
+
+vector<vector<int>> makeCirculant(int n, int p, mt19937_64& generator,
+                                  vector<int>& c) {
+    uniform_int_distribution<int> value(1, 255);
+
+    while (true) {
+        c.resize(n);
+        for (int& element : c) element = value(generator);
+
+        vector<vector<int>> A = circulantMatrix(c);
+        if (checkMDS(A, 8, p)) return A;
+    }
+}
+
 void printMatrix(const vector<vector<int>>& A, int p) {
     cout << "8 " << uppercase << hex << p << '\n';
     cout << dec << A.size() << '\n';
@@ -324,13 +350,19 @@ int main(int argc, char* argv[]) {
         return 1;
     }
 
-    if (p.construction == "cauchi") {
+    if (p.construction == "cauchi" || p.construction == "circl") {
         if (!p.seedSet) p.seed = randomSeed();
 
         mt19937_64 generator(p.seed);
-        vector<int> x, y;
-        vector<vector<int>> A = makeCauchy(p.n, p.polynomial,
-                                           generator, x, y);
+        vector<vector<int>> A;
+
+        if (p.construction == "cauchi") {
+            vector<int> x, y;
+            A = makeCauchy(p.n, p.polynomial, generator, x, y);
+        } else {
+            vector<int> c;
+            A = makeCirculant(p.n, p.polynomial, generator, c);
+        }
 
         if (!checkMDS(A, 8, p.polynomial)) {
             cerr << "Error: generated matrix is not MDS\n";
