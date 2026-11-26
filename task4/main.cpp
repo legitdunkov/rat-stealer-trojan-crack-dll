@@ -209,8 +209,34 @@ vector<vector<int>> ffhMatrix(const vector<int>& h) {
     return H;
 }
 
+void normalizeFFH(vector<int>& h, int p) {
+    int sum = 0;
+    for (int element : h) sum ^= element;
+
+    int inverse = inverseGF(sum, 8, p);
+    for (int& element : h) element = multGF(element, inverse, 8, p);
+}
+
+bool checkInvolutory(const vector<vector<int>>& A, int p) {
+    int n = A.size();
+
+    for (int i = 0; i < n; ++i) {
+        for (int j = 0; j < n; ++j) {
+            int sum = 0;
+
+            for (int k = 0; k < n; ++k) {
+                sum ^= multGF(A[i][k], A[k][j], 8, p);
+            }
+
+            if (sum != (i == j)) return false;
+        }
+    }
+
+    return true;
+}
+
 vector<vector<int>> makeFFH(int n, int p, mt19937_64& generator,
-                            vector<int>& h) {
+                            vector<int>& h, bool involutory) {
     int order = (n == 4) ? 4 : 8;
     uniform_int_distribution<int> value(1, 255);
     vector<vector<int>> full;
@@ -221,6 +247,11 @@ vector<vector<int>> makeFFH(int n, int p, mt19937_64& generator,
 
         full = ffhMatrix(h);
         if (checkMDS(full, 8, p)) break;
+    }
+
+    if (involutory) {
+        normalizeFFH(h, p);
+        full = ffhMatrix(h);
     }
 
     vector<vector<int>> result(n, vector<int>(n));
@@ -385,40 +416,32 @@ int main(int argc, char* argv[]) {
         return 1;
     }
 
-    if (p.construction == "cauchi" || p.construction == "circl" ||
-        (p.construction == "ffh" && !p.involutory)) {
-        if (!p.seedSet) p.seed = randomSeed();
+    if (!p.seedSet) p.seed = randomSeed();
 
-        mt19937_64 generator(p.seed);
-        vector<vector<int>> A;
+    mt19937_64 generator(p.seed);
+    vector<vector<int>> A;
 
-        if (p.construction == "cauchi") {
-            vector<int> x, y;
-            A = makeCauchy(p.n, p.polynomial, generator, x, y);
-        } else if (p.construction == "circl") {
-            vector<int> c;
-            A = makeCirculant(p.n, p.polynomial, generator, c);
-        } else {
-            vector<int> h;
-            A = makeFFH(p.n, p.polynomial, generator, h);
-        }
-
-        if (!checkMDS(A, 8, p.polynomial)) {
-            cerr << "Error: generated matrix is not MDS\n";
-            return 1;
-        }
-
-        printMatrix(A, p.polynomial);
-        return 0;
+    if (p.construction == "cauchi") {
+        vector<int> x, y;
+        A = makeCauchy(p.n, p.polynomial, generator, x, y);
+    } else if (p.construction == "circl") {
+        vector<int> c;
+        A = makeCirculant(p.n, p.polynomial, generator, c);
+    } else {
+        vector<int> h;
+        A = makeFFH(p.n, p.polynomial, generator, h, p.involutory);
     }
 
-    cout << "construction: " << p.construction << '\n';
-    cout << "n: " << p.n << '\n';
-    cout << "polynomial: " << uppercase << hex << p.polynomial << dec << '\n';
+    if (!checkMDS(A, 8, p.polynomial)) {
+        cerr << "Error: generated matrix is not MDS\n";
+        return 1;
+    }
 
-    if (p.seedSet) cout << "seed: " << p.seed << '\n';
-    else cout << "seed: random\n";
+    if (p.involutory && !checkInvolutory(A, p.polynomial)) {
+        cerr << "Error: generated matrix is not involutory\n";
+        return 1;
+    }
 
-    cout << "involutory: " << (p.involutory ? "yes" : "no") << '\n';
+    printMatrix(A, p.polynomial);
     return 0;
 }
